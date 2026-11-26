@@ -1,0 +1,11 @@
+{
+  "rewrites": [
+    { "source": "/p", "destination": "/api/p" },
+    { "source": "/state", "destination": "/api/p" },
+    { "source": "/ai", "destination": "/api/ai" }
+  ],
+  "functions": {
+    "api/p.py": { "maxDuration": 60, "memory": 1024 },
+    "api/ai.py": { "maxDuration": 60, "memory": 512 }
+  }
+}
