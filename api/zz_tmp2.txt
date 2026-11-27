@@ -1,0 +1,8 @@
+# p.py hardening notes
+
+- only public http/https targets (no localhost / private / link-local / metadata)
+- redirects followed manually, each hop re-validated
+- per-IP rate limit + cache size cap
+- responses marked no-store so the CDN never caches private pages
+
+Full file is staged locally; see api/p.py for the active version.
