@@ -4,6 +4,16 @@
     { "source": "/state", "destination": "/api/p" },
     { "source": "/ai", "destination": "/api/ai" }
   ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    }
+  ],
   "functions": {
     "api/p.py": { "maxDuration": 60, "memory": 1024 },
     "api/ai.py": { "maxDuration": 60, "memory": 512 }
