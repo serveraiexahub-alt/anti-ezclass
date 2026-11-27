@@ -3,10 +3,18 @@
 
 Keys stay on the server: set DEEPSEEK_KEY and OPENROUTER_KEY in the
 Vercel project's Environment Variables.
+
+GATE: the relay only answers requests that carry the shared secret.
+Set AI_GATE (any long random string) in the Vercel env vars, then the
+client must send header  x-aez-key: <AI_GATE>  (or ?k=<AI_GATE>).
+If AI_GATE is not set, the relay refuses everything (fail closed) so a
+public deployment can never burn your API credit.
 """
 from http.server import BaseHTTPRequestHandler
+import hmac
 import json
 import os
+import urllib.parse
 import urllib.request
 import urllib.error
 
@@ -15,11 +23,27 @@ AI_URLS = {
     'deepseek': 'https://api.deepseek.com/v1/chat/completions',
 }
 
+MAX_BODY = 256 * 1024
+
 
 def ai_key(provider):
     provider = 'openrouter' if str(provider).lower().startswith('open') else 'deepseek'
     env = 'OPENROUTER_KEY' if provider == 'openrouter' else 'DEEPSEEK_KEY'
     return (os.environ.get(env) or '').strip(), AI_URLS[provider]
+
+
+def gate_ok(headers, path):
+    """Constant-time check of the shared gate secret."""
+    gate = (os.environ.get('AI_GATE') or '').strip()
+    if not gate:
+        return False
+    sent = (headers.get('x-aez-key') or '').strip()
+    if not sent:
+        q = urllib.parse.urlparse(path or '').query
+        sent = (urllib.parse.parse_qs(q).get('k') or [''])[0].strip()
+    if not sent:
+        return False
+    return hmac.compare_digest(sent, gate)
 
 
 class handler(BaseHTTPRequestHandler):
@@ -38,12 +62,20 @@ class handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, x-aez-key')
         self.send_header('Access-Control-Allow-Methods', 'POST, OPTIONS')
         self.end_headers()
 
     def do_POST(self):
-        length = int(self.headers.get('Content-Length', 0) or 0)
+        if not gate_ok(self.headers, self.path):
+            return self._json(403, {'error': {'message': 'relay locked: missing or wrong x-aez-key'}})
+
+        try:
+            length = int(self.headers.get('Content-Length', 0) or 0)
+        except (TypeError, ValueError):
+            length = 0
+        if length < 0 or length > MAX_BODY:
+            return self._json(413, {'error': {'message': 'body too large'}})
         body = self.rfile.read(length) if length else b'{}'
         try:
             payload = json.loads(body.decode('utf-8') or '{}')
